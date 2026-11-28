@@ -2,7 +2,7 @@ import ProtectedRoute from "@/components/protected-route";
 import { Providers } from "@/components/providers";
 import { Toaster } from "@/components/ui/toaster";
 import { branding } from "@/config/branding";
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Lato } from "next/font/google";
 import "./globals.css";
 
@@ -19,10 +19,15 @@ export const metadata: Metadata = {
     template: `%s | ${branding.name}`,
   },
   description: `${branding.name} — lounge management for POS, inventory, and orders`,
+  applicationName: branding.name,
   openGraph: {
     title: branding.name,
     type: "website",
   },
+};
+
+export const viewport: Viewport = {
+  themeColor: branding.themeColor,
 };
 
 export default function RootLayout({

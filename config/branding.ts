@@ -1,12 +1,21 @@
 /**
  * Production lounge name — change this one value to rebrand the app.
  */
-export const LOUNGE_NAME = "Tekeze Hidat Lounge";
+export const LOUNGE_NAME = "Bella Lounge";
+
+/** Amharic name of the lounge, shown alongside the English name. */
+export const LOUNGE_NAME_AM = "ቤላ";
 
 export const branding = {
   name: LOUNGE_NAME,
-  logo: "/logo1.png",
-  loginBackground: "/background.jpg",
+  nameAm: LOUNGE_NAME_AM,
+  /** Full emblem — login page. */
+  logo: "/bella-logo.png",
+  /** Square app mark — sidebar (favicon lives in app/icon.png & app/favicon.ico). */
+  mark: "/bella-mark.png",
+  loginBackground: "/bella-background.svg",
+  /** Wine — matches --primary; used for browser theme-color. */
+  themeColor: "#6B1F3B",
 } as const;
 
 /** Legacy / old names replaced with the production name on receipts. */
@@ -16,6 +25,7 @@ const LEGACY_RECEIPT_NAMES = [
   "kandino's kitchen",
   "Kandino's Kitchen",
   "Restaurant & Lounge",
+  "Tekeze Hidat Lounge",
   "TEKEZE HIDAT MANAGEMENT SYSTEM",
   "Tekeze Hidat Management System",
   "TEKEZE HIDAT",

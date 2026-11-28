@@ -109,13 +109,16 @@ export default function LoginPage() {
             <img
               src={branding.logo}
               alt={branding.name}
-              className="mx-auto block h-auto w-full max-h-72 object-contain drop-shadow-2xl"
+              className="mx-auto block h-auto w-full max-h-64 object-contain drop-shadow-2xl"
             />
           </div>
 
           <Card className="w-full border-white/20 bg-white/10 shadow-none backdrop-blur-none dark:bg-black/20">
             <CardHeader className="space-y-1 text-center pb-2">
               <CardTitle className="text-2xl font-bold text-white">Welcome Back</CardTitle>
+              <p className="text-sm text-[#F1DCA7]/80">
+                Sign in to {branding.name}
+              </p>
             </CardHeader>
             <CardContent>
               <form onSubmit={handleSubmit} className="space-y-5">
@@ -192,7 +195,7 @@ export default function LoginPage() {
 
               <Button
                 type="submit"
-                className="w-full h-11 rounded-lg font-bold text-base shadow-lg shadow-primary/20 active:scale-[0.98] transition-all bg-primary hover:bg-primary/90"
+                className="w-full h-11 rounded-lg font-bold text-base shadow-lg shadow-black/30 active:scale-[0.98] transition-all bg-[#D4AF6A] text-[#2A0B18] hover:bg-[#E2C285]"
                 disabled={isLoading}
               >
                 {isLoading ? (

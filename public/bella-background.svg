@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <radialGradient id="base" cx="50%" cy="40%" r="80%">
+      <stop offset="0%" stop-color="#6E2140"/>
+      <stop offset="45%" stop-color="#3F1024"/>
+      <stop offset="100%" stop-color="#150509"/>
+    </radialGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#D4AF6A" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#D4AF6A" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="lattice" width="80" height="80" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="80" height="80" fill="none" stroke="#D4AF6A" stroke-opacity="0.06" stroke-width="1.5"/>
+    </pattern>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#base)"/>
+  <rect width="1920" height="1080" fill="url(#lattice)"/>
+  <circle cx="300" cy="180" r="260" fill="url(#glow)"/>
+  <circle cx="1650" cy="880" r="340" fill="url(#glow)"/>
+  <circle cx="1500" cy="160" r="120" fill="url(#glow)" opacity="0.7"/>
+  <circle cx="220" cy="900" r="160" fill="url(#glow)" opacity="0.6"/>
+  <circle cx="960" cy="1080" r="420" fill="url(#glow)" opacity="0.35"/>
+</svg>

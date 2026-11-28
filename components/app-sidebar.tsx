@@ -159,9 +159,9 @@ export function AppSidebar() {
   return (
     <Sidebar className="w-64 bg-white border-r border-gray-200 dark:bg-gray-900 dark:border-gray-800">
       <SidebarHeader className="px-6 py-4 h-20 flex items-center gap-3 border-b border-[#e5e9f2]/60 bg-white/95 backdrop-blur-md supports-backdrop-filter:bg-white/80 dark:bg-gray-900/95 dark:border-gray-800">
-        <div className="relative w-10 h-10 rounded-lg overflow-hidden border border-slate-200 shadow-sm bg-white">
+        <div className="relative w-10 h-10 rounded-lg overflow-hidden shadow-sm">
           <img
-            src={branding.logo}
+            src={branding.mark}
             alt={branding.name}
             className="w-full h-full object-cover"
           />

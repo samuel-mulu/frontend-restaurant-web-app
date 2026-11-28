@@ -104,7 +104,7 @@ export default function BarmanAssignmentsPage() {
   const [selectedDate, setSelectedDate] = useState(() => getAddisToday());
   const [selectedBarmanId, setSelectedBarmanId] = useState<string>("all");
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [pendingOpen, setPendingOpen] = useState(true);
+  const [pendingOpen, setPendingOpen] = useState(false);
 
   const {
     data: assignments = [],
@@ -147,7 +147,13 @@ export default function BarmanAssignmentsPage() {
     [assignments]
   );
 
-  const summaryRows = dailySummary?.items || [];
+  const summaryRows = useMemo(
+    () =>
+      (dailySummary?.items || []).filter(
+        (row: BarmanDailySummaryRow) => (row.remaining || 0) > 0
+      ),
+    [dailySummary?.items]
+  );
   const approvalHistory = dailySummary?.approvalHistory || [];
 
   const totalCurrent = useMemo(

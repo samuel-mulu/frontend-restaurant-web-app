@@ -114,6 +114,8 @@ export interface CreateOrderInput {
   markAsPaidToCashier?: boolean; // Optional - if true, order starts with PAID_TO_CASHIER status
   markAsTransferredToOwner?: boolean; // Optional - if true, order starts with TRANSFERRED_TO_OWNER status
   paymentMethod?: "cash" | "mobile_banking"; // Required when markAsTransferredToOwner is true
+  /** Free consumables (fork, napkin…). Only deduct product stock; never in items/total. */
+  products?: { productId: string; qty: number }[];
 }
 
 export interface UpdateOrderInput {
@@ -448,6 +450,9 @@ export const ordersApi = createApiEndpoints({
         { type: "InventoryAssignment", id: "LIST" },
         { type: "InventoryAssignment", id: "DAILY" },
         { type: "Inventory", id: "LIST" },
+        { type: "Product", id: "LIST" },
+        { type: "Product", id: "MOVEMENTS" },
+        { type: "Product", id: "SUMMARY" },
       ],
     }),
 

@@ -5,7 +5,7 @@ import { useSelector } from "react-redux";
 import { selectUser } from "@/stores/features/auth/authSlice";
 import { useGetSettingsQuery } from "@/stores/features/settings/settingsApi";
 
-export type CashierManageResource = "menus" | "categories" | "inventory";
+export type CashierManageResource = "menus" | "categories" | "inventory" | "products";
 
 /**
  * Owner always can manage. Cashier only when the matching owner setting is on.
@@ -26,6 +26,8 @@ export function useCanManageResource(resource: CashierManageResource) {
     if (resource === "menus") return settings.cashierCanEditMenus !== false;
     if (resource === "categories")
       return settings.cashierCanEditCategories !== false;
+    if (resource === "products")
+      return settings.cashierCanEditProducts !== false;
     return settings.cashierCanEditInventory !== false;
   }, [role, resource, settings]);
 

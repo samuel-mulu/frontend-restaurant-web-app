@@ -9,6 +9,7 @@ import {
   List,
   LogOut,
   Package,
+  Package2,
   Printer,
   ShoppingCart,
   User,
@@ -74,6 +75,7 @@ const getNavigationItems = (role?: string) => {
         icon: ClipboardCheck,
       },
       { nameKey: "nav_password_config" as const, href: "/config", icon: KeyRound },
+      { nameKey: "nav_products" as const, href: "/products", icon: Package2 },
       ...baseItems,
     ];
   }
@@ -89,6 +91,7 @@ const getNavigationItems = (role?: string) => {
               href: "/barman-assignments",
               icon: ClipboardCheck,
             },
+            { nameKey: "nav_products" as const, href: "/products", icon: Package2 },
           ]
         : []),
       ...baseItems,

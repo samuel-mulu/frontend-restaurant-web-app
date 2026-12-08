@@ -5,7 +5,7 @@ export interface StoredCartItem {
   name: string;
   price: number;
   quantity: number;
-  type: "menu" | "inventory";
+  type: "menu" | "inventory" | "product";
 }
 
 function isValidCartItem(obj: unknown): obj is StoredCartItem {
@@ -16,7 +16,7 @@ function isValidCartItem(obj: unknown): obj is StoredCartItem {
     typeof o.name === "string" &&
     typeof o.price === "number" &&
     typeof o.quantity === "number" &&
-    (o.type === "menu" || o.type === "inventory")
+    (o.type === "menu" || o.type === "inventory" || o.type === "product")
   );
 }
 

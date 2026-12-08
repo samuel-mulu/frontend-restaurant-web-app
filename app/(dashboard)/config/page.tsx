@@ -322,6 +322,14 @@ export default function ConfigPage() {
             offLabel={t("pin_config_off")}
             onChange={(next) => handleToggle("cashierCanEditInventory", next)}
           />
+          <PermissionToggle
+            label={t("pin_config_cashier_products")}
+            checked={data?.cashierCanEditProducts !== false}
+            disabled={isSavingPerms}
+            onLabel={t("pin_config_on")}
+            offLabel={t("pin_config_off")}
+            onChange={(next) => handleToggle("cashierCanEditProducts", next)}
+          />
         </CardContent>
       </Card>
 

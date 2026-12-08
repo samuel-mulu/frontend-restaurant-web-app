@@ -17,8 +17,9 @@ import { clearCart, loadCart, saveCart } from "@/lib/cart-storage";
 import { useCashierStatusVisibility } from "@/hooks/useCashierStatusVisibility";
 import { useLanguage } from "@/hooks/useLanguage";
 import { useRequireAuth } from "@/hooks/useRequireAuth";
+import { useOffline } from "@/hooks/useOffline";
 import { Menu } from "@/lib/menu-store";
-import { Category, Inventory } from "@/lib/types";
+import { Category, Inventory, Product } from "@/lib/types";
 import {
   useListCategoriesQuery,
   useUpdateCategoryMutation,
@@ -29,6 +30,7 @@ import {
   useUpdateItemMutation,
 } from "@/stores/features/items/itemsApi";
 import { useCreateOrderMutation } from "@/stores/features/orders/ordersApi";
+import { useListProductsQuery } from "@/stores/features/products/productsApi";
 import { posPrinterService } from "@/stores/features/posPrinter/posPrinterApi";
 import { useListStaffQuery } from "@/stores/features/staff/staffApi";
 import { useListTablesQuery } from "@/stores/features/tables/tablesApi";
@@ -43,7 +45,14 @@ type InventoryCartItem = Inventory & {
   quantity: number;
   type: "inventory";
 };
-type CartItem = MenuCartItem | InventoryCartItem;
+/** Free consumable (fork, napkin…): price is always 0 and it never goes into order items/total. */
+type ProductCartItem = Product & {
+  price: number;
+  quantity: number;
+  type: "product";
+};
+type CartItem = MenuCartItem | InventoryCartItem | ProductCartItem;
+type CartItemType = CartItem["type"];
 
 function getInventoryAvailableQty(item: Inventory): number {
   if (item.isBarman) {
@@ -121,7 +130,7 @@ export default function OrderPage() {
   const [selectedCategory, setSelectedCategory] = React.useState<string>("all");
   const [selectedInventoryCategory, setSelectedInventoryCategory] =
     React.useState<string>("all");
-  const [activeTab, setActiveTab] = useState<"menu" | "inventory">("menu");
+  const [activeTab, setActiveTab] = useState<"menu" | "inventory" | "product">("menu");
   const [orderNote, setOrderNote] = React.useState<string>("");
   const [markAsPaidToCashier, setMarkAsPaidToCashier] =
     React.useState<boolean>(false);
@@ -131,6 +140,9 @@ export default function OrderPage() {
     React.useState<"cash" | "mobile_banking">("cash");
   const [withoutPrint, setWithoutPrint] = React.useState<boolean>(false);
   const [inventoryQuantities, setInventoryQuantities] = useState<
+    Record<string, number>
+  >({});
+  const [productQuantities, setProductQuantities] = useState<
     Record<string, number>
   >({});
   const [searchQuery, setSearchQuery] = useState<string>("");
@@ -178,6 +190,19 @@ export default function OrderPage() {
     CREATE_ORDER_QUERY_OPTIONS,
   );
 
+  const {
+    data: productsData,
+    isLoading: productsLoading,
+    error: productsError,
+    refetch: refetchProducts,
+  } = useListProductsQuery(undefined, CREATE_ORDER_QUERY_OPTIONS) as {
+    data?: Product[];
+    isLoading: boolean;
+    error?: unknown;
+    refetch: () => void;
+  };
+  const { isOffline } = useOffline();
+
   const loading =
     waitersLoading ||
     tablesLoading ||
@@ -202,6 +227,14 @@ export default function OrderPage() {
         item.name.toLowerCase().includes(searchQuery.toLowerCase()),
     );
   }, [items, searchQuery]);
+
+  const productItems = React.useMemo(() => productsData || [], [productsData]);
+
+  const visibleProducts = React.useMemo(() => {
+    return productItems.filter((item: Product) =>
+      item.name.toLowerCase().includes(searchQuery.toLowerCase()),
+    );
+  }, [productItems, searchQuery]);
 
   const visibleInventoryItems = React.useMemo(() => {
     return inventoryItems.filter((item: Inventory) =>
@@ -408,58 +441,97 @@ export default function OrderPage() {
     setInventoryQuantities((prev) => ({ ...prev, [item.id]: 1 }));
   };
 
-  const updateQuantity = (itemId: string, delta: number) => {
+  const addProductItem = (item: Product) => {
+    if (isOffline) {
+      toast.error(t("create_order_products_offline"));
+      return;
+    }
+    const quantity = productQuantities[item.id] || 1;
+    if (quantity <= 0) {
+      toast.error("Please enter a valid quantity");
+      return;
+    }
+
     setCart((c) => {
-      const item = c.find((i) => i.id === itemId);
+      const existing = c.find((i) => i.id === item.id && i.type === "product");
+      const newQuantity = (existing?.quantity ?? 0) + quantity;
+      if (newQuantity > item.quantity) {
+        toast.error(
+          `Insufficient stock. Available: ${item.quantity} ${item.unit}`,
+        );
+        return c;
+      }
+      if (existing) {
+        return c.map((i) =>
+          i.id === item.id && i.type === "product"
+            ? { ...i, quantity: newQuantity }
+            : i,
+        );
+      }
+      return [
+        ...c,
+        { ...item, price: 0, quantity, type: "product" as const },
+      ];
+    });
+
+    setProductQuantities((prev) => ({ ...prev, [item.id]: 1 }));
+  };
+
+  /** Stock limit for stock-tracked cart lines (inventory/product); null = unlimited (menu). */
+  const getStockLimit = (item: CartItem): { available: number; unit: string } | null => {
+    if (item.type === "inventory") {
+      const inv = inventoryItems.find((x: Inventory) => x.id === item.id);
+      return inv ? { available: getInventoryAvailableQty(inv), unit: inv.unit } : null;
+    }
+    if (item.type === "product") {
+      const prod = productItems.find((x: Product) => x.id === item.id);
+      return prod ? { available: prod.quantity, unit: prod.unit } : null;
+    }
+    return null;
+  };
+
+  const updateQuantity = (itemId: string, type: CartItemType, delta: number) => {
+    setCart((c) => {
+      const item = c.find((i) => i.id === itemId && i.type === type);
       if (!item) return c;
 
-      // For inventory items, check available stock
-      if (item.type === "inventory") {
-        const inventoryItem = inventoryItems.find(
-          (inv: Inventory) => inv.id === itemId,
-        );
-        if (inventoryItem) {
-          const available = getInventoryAvailableQty(inventoryItem);
-          const newQuantity = item.quantity + delta;
-          if (newQuantity > available) {
-            toast.error(
-              `Cannot increase quantity. Available: ${available} ${inventoryItem.unit}`,
-            );
-            return c;
-          }
-          if (newQuantity <= 0) {
-            return c.filter((i) => i.id !== itemId);
-          }
-          return c.map((i) =>
-            i.id === itemId ? { ...i, quantity: newQuantity } : i,
-          );
-        }
-      }
-
-      // For menu items, no stock check needed
       const newQuantity = item.quantity + delta;
       if (newQuantity <= 0) {
-        return c.filter((i) => i.id !== itemId);
+        return c.filter((i) => !(i.id === itemId && i.type === type));
       }
+
+      const limit = getStockLimit(item);
+      if (limit && delta > 0 && newQuantity > limit.available) {
+        toast.error(
+          `Cannot increase quantity. Available: ${limit.available} ${limit.unit}`,
+        );
+        return c;
+      }
+
       return c.map((i) =>
-        i.id === itemId ? { ...i, quantity: newQuantity } : i,
+        i.id === itemId && i.type === type ? { ...i, quantity: newQuantity } : i,
       );
     });
   };
 
-  const removeItem = (itemId: string) => {
-    setCart((c) => c.filter((i) => i.id !== itemId));
+  const removeItem = (itemId: string, type: CartItemType) => {
+    setCart((c) => c.filter((i) => !(i.id === itemId && i.type === type)));
   };
 
-  const totalItems = cart.reduce((acc, it) => acc + it.quantity, 0);
+  // Products are free and are not part of the order: exclude them from count and total
+  const pricedCart = cart.filter(
+    (it): it is MenuCartItem | InventoryCartItem => it.type !== "product",
+  );
+  const productCart = cart.filter(
+    (it): it is ProductCartItem => it.type === "product",
+  );
 
-  const total = cart.reduce((acc: number, it: CartItem) => {
-    if (it.type === "menu") {
-      return acc + it.price * it.quantity;
-    } else {
-      return acc + it.price * it.quantity;
-    }
-  }, 0);
+  const totalItems = pricedCart.reduce((acc, it) => acc + it.quantity, 0);
+
+  const total = pricedCart.reduce(
+    (acc: number, it) => acc + it.price * it.quantity,
+    0,
+  );
 
   const handleCreateOrder = async () => {
     if (isCreatingOrder) return;
@@ -475,6 +547,32 @@ export default function OrderPage() {
     if (!selectedWaiter) {
       toast.error("Please select a waiter");
       return;
+    }
+
+    // Products alone are not an order — use "Add products" on an existing order instead
+    if (pricedCart.length === 0) {
+      toast.error(t("create_order_products_only"));
+      return;
+    }
+
+    // Offline orders are synced without product stock logic — block products offline
+    if (productCart.length > 0 && isOffline) {
+      toast.error(t("create_order_products_offline_blocked"));
+      return;
+    }
+
+    for (const cartItem of productCart) {
+      const product = productItems.find((p: Product) => p.id === cartItem.id);
+      if (!product) {
+        toast.error(`Product ${cartItem.name} not found`);
+        return;
+      }
+      if (cartItem.quantity > product.quantity) {
+        toast.error(
+          `Insufficient quantity for ${cartItem.name}. Available: ${product.quantity} ${product.unit}, Requested: ${cartItem.quantity}`,
+        );
+        return;
+      }
     }
 
     // Validate inventory quantities before submission
@@ -497,6 +595,7 @@ export default function OrderPage() {
     }
 
     const hasInventoryItems = cart.some((item) => item.type === "inventory");
+    const hasProductItems = productCart.length > 0;
 
     try {
       // Validate item IDs are present
@@ -510,8 +609,8 @@ export default function OrderPage() {
         return;
       }
 
-      // Transform cart items to order items format
-      const orderItems = cart.map((item) => ({
+      // Transform cart items to order items format (menu + inventory only)
+      const orderItems = pricedCart.map((item) => ({
         itemId: item.id,
         qty: item.quantity,
         nameSnapshot: item.name,
@@ -533,6 +632,13 @@ export default function OrderPage() {
       const orderPayload = {
         ...(tableNumber && { tableNumber }),
         items: orderItems,
+        // Free products: only deduct product stock on the server, never added to items/total
+        ...(hasProductItems && {
+          products: productCart.map((p) => ({
+            productId: p.id,
+            qty: p.quantity,
+          })),
+        }),
         waiterId: selectedWaiter,
         note: orderNote.trim() || undefined,
         customerChannel: "pos",
@@ -582,10 +688,14 @@ export default function OrderPage() {
       setCreateOrderPaymentMethod("cash");
       setWithoutPrint(false);
       setInventoryQuantities({});
+      setProductQuantities({});
 
       // Only refresh stock when the order actually changed inventory.
       if (hasInventoryItems) {
         refetchInventory();
+      }
+      if (hasProductItems) {
+        refetchProducts();
       }
     } catch (error: unknown) {
       console.error("Error creating order:", error);
@@ -642,11 +752,14 @@ export default function OrderPage() {
             </div>
             <Tabs
               value={activeTab}
-              onValueChange={(v) => setActiveTab(v as "menu" | "inventory")}
+              onValueChange={(v) =>
+                setActiveTab(v as "menu" | "inventory" | "product")
+              }
             >
-              <TabsList className="grid w-full max-w-md grid-cols-2 mb-4">
+              <TabsList className="grid w-full max-w-lg grid-cols-3 mb-4">
                 <TabsTrigger value="menu">{t("create_order_menu_items")}</TabsTrigger>
                 <TabsTrigger value="inventory">{t("create_order_inventory_items")}</TabsTrigger>
+                <TabsTrigger value="product">{t("create_order_products")}</TabsTrigger>
               </TabsList>
 
               <TabsContent value="menu" className="mt-0">
@@ -963,6 +1076,114 @@ export default function OrderPage() {
                   )}
                 </div>
               </TabsContent>
+              <TabsContent value="product" className="mt-0">
+                {isOffline && (
+                  <div className="mb-3 flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 dark:border-amber-900 dark:bg-amber-950 px-3 py-2 text-sm text-amber-800 dark:text-amber-200">
+                    <AlertCircle className="h-4 w-4 shrink-0" />
+                    {t("create_order_products_offline")}
+                  </div>
+                )}
+                <div className="divide-y divide-border">
+                  {productsLoading ? (
+                    <div className="px-6 py-8 text-center text-muted-foreground">
+                      {t("create_order_loading_products")}
+                    </div>
+                  ) : productsError ? (
+                    <div className="px-6 py-8 text-center text-destructive">
+                      {t("products_load_error")}
+                    </div>
+                  ) : productItems.length === 0 ? (
+                    <div className="px-6 py-8 text-center text-muted-foreground">
+                      {t("create_order_no_products")}
+                    </div>
+                  ) : (
+                    visibleProducts.map((item: Product) => {
+                      const currentQuantity = productQuantities[item.id] || 1;
+                      const inCart =
+                        cart.find((c) => c.id === item.id && c.type === "product")
+                          ?.quantity ?? 0;
+                      const maxQuantity = Math.max(0, item.quantity - inCart);
+                      const isOutOfStock = maxQuantity === 0;
+
+                      return (
+                        <div
+                          key={item.id}
+                          className="px-6 py-4 flex items-start justify-between gap-6 hover:bg-accent/50 transition-colors"
+                        >
+                          <div className="flex-1">
+                            <div className="flex items-center gap-2 mb-1">
+                              <h4 className="text-foreground text-lg font-semibold leading-tight">
+                                {item.name}
+                              </h4>
+                              <Badge variant="secondary">
+                                {t("create_order_product_free")}
+                              </Badge>
+                              {item.isLowStock && item.quantity > 0 && (
+                                <Badge
+                                  variant="outline"
+                                  className="bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-400 border-amber-200 dark:border-amber-800"
+                                >
+                                  <AlertCircle className="h-3 w-3 mr-1" />
+                                  {t("create_order_low_stock")}
+                                </Badge>
+                              )}
+                              {item.quantity === 0 && (
+                                <Badge
+                                  variant="outline"
+                                  className="bg-red-50 text-red-700 dark:bg-red-900/20 dark:text-red-400 border-red-200 dark:border-red-800"
+                                >
+                                  {t("create_order_out_of_stock")}
+                                </Badge>
+                              )}
+                            </div>
+                            <div className="text-sm text-muted-foreground mt-1">
+                              <span className="font-medium">{t("create_order_stock")}:</span>{" "}
+                              {item.quantity} {item.unit}
+                            </div>
+                            <div className="flex items-center gap-2 mt-3">
+                              <label className="text-sm font-medium text-foreground">
+                                {t("create_order_quantity")}:
+                              </label>
+                              <Input
+                                type="number"
+                                min="1"
+                                max={maxQuantity}
+                                value={currentQuantity}
+                                onChange={(e) => {
+                                  const qty = parseInt(e.target.value) || 1;
+                                  setProductQuantities((prev) => ({
+                                    ...prev,
+                                    [item.id]: Math.max(1, Math.min(qty, Math.max(1, maxQuantity))),
+                                  }));
+                                }}
+                                className="w-20 h-8 text-sm"
+                                disabled={isOutOfStock || isOffline}
+                              />
+                              <span className="text-xs text-muted-foreground">
+                                {t("create_order_max")}: {maxQuantity}
+                              </span>
+                            </div>
+                          </div>
+                          <Button
+                            onClick={() => addProductItem(item)}
+                            size={"sm"}
+                            className="px-6 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground shadow-sm"
+                            aria-label={`Add ${item.name}`}
+                            disabled={
+                              isOffline ||
+                              isOutOfStock ||
+                              currentQuantity > maxQuantity
+                            }
+                          >
+                            <Plus size={16} className="mr-1.5" />
+                            {t("create_order_add_item")}
+                          </Button>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </TabsContent>
             </Tabs>
           </div>
         </div>
@@ -1140,7 +1361,7 @@ export default function OrderPage() {
                               <div className="flex flex-col items-end gap-1">
                                 <div className="flex items-center gap-2">
                                   <button
-                                    onClick={() => updateQuantity(item.id, -1)}
+                                    onClick={() => updateQuantity(item.id, item.type, -1)}
                                     className="size-5 flex items-center justify-center rounded-md border border-border bg-background hover:bg-accent text-foreground transition-colors"
                                     aria-label="Decrease quantity"
                                   >
@@ -1150,7 +1371,7 @@ export default function OrderPage() {
                                     {item.quantity}
                                   </span>
                                   <button
-                                    onClick={() => updateQuantity(item.id, 1)}
+                                    onClick={() => updateQuantity(item.id, item.type, 1)}
                                     className="size-5 flex items-center justify-center rounded-md border border-border bg-background hover:bg-accent text-foreground transition-colors"
                                     aria-label="Increase quantity"
                                   >
@@ -1158,7 +1379,7 @@ export default function OrderPage() {
                                   </button>
                                 </div>
                                 <button
-                                  onClick={() => removeItem(item.id)}
+                                  onClick={() => removeItem(item.id, item.type)}
                                   className="text-red-600 hover:text-destructive transition-colors p-1"
                                   aria-label="Remove item"
                                 >
@@ -1213,7 +1434,7 @@ export default function OrderPage() {
                                   <div className="flex items-center gap-2">
                                     <button
                                       onClick={() =>
-                                        updateQuantity(item.id, -1)
+                                        updateQuantity(item.id, item.type, -1)
                                       }
                                       className="size-5 flex items-center justify-center rounded-md border border-border bg-background hover:bg-accent text-foreground transition-colors"
                                       aria-label="Decrease quantity"
@@ -1224,7 +1445,7 @@ export default function OrderPage() {
                                       {item.quantity}
                                     </span>
                                     <button
-                                      onClick={() => updateQuantity(item.id, 1)}
+                                      onClick={() => updateQuantity(item.id, item.type, 1)}
                                       className="size-5 flex items-center justify-center rounded-md border border-border bg-background hover:bg-accent text-foreground transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                                       aria-label="Increase quantity"
                                       disabled={cartQty >= availableQty}
@@ -1233,7 +1454,7 @@ export default function OrderPage() {
                                     </button>
                                   </div>
                                   <button
-                                    onClick={() => removeItem(item.id)}
+                                    onClick={() => removeItem(item.id, item.type)}
                                     className="text-red-600 hover:text-destructive transition-colors p-1"
                                     aria-label="Remove item"
                                   >
@@ -1243,6 +1464,71 @@ export default function OrderPage() {
                               </div>
                             );
                           })}
+                      </div>
+                    </div>
+                  )}
+                  {/* Products Section (free, not part of the order total) */}
+                  {productCart.length > 0 && (
+                    <div>
+                      <h4 className="text-sm font-semibold text-foreground mb-2">
+                        {t("create_order_products")}
+                      </h4>
+                      <div className="space-y-3">
+                        {productCart.map((item) => {
+                          const product = productItems.find(
+                            (p: Product) => p.id === item.id,
+                          );
+                          const availableQty = product?.quantity ?? 0;
+                          return (
+                            <div
+                              key={`product-${item.id}`}
+                              className="flex items-start justify-between gap-3"
+                            >
+                              <div className="flex flex-col flex-1 min-w-0">
+                                <h4 className="text-foreground font-medium text-sm leading-tight truncate">
+                                  {item.name}
+                                </h4>
+                                <p className="text-xs text-muted-foreground mt-0.5">
+                                  {t("create_order_product_free")} × {item.quantity} {item.unit}
+                                </p>
+                                {item.quantity > availableQty && (
+                                  <p className="text-xs text-destructive mt-1">
+                                    {t("create_order_available")}: {availableQty} {item.unit}
+                                  </p>
+                                )}
+                              </div>
+                              <div className="flex flex-col items-end gap-1">
+                                <div className="flex items-center gap-2">
+                                  <button
+                                    onClick={() => updateQuantity(item.id, item.type, -1)}
+                                    className="size-5 flex items-center justify-center rounded-md border border-border bg-background hover:bg-accent text-foreground transition-colors"
+                                    aria-label="Decrease quantity"
+                                  >
+                                    <Minus size={12} />
+                                  </button>
+                                  <span className="text-sm font-semibold text-foreground min-w-7 text-center">
+                                    {item.quantity}
+                                  </span>
+                                  <button
+                                    onClick={() => updateQuantity(item.id, item.type, 1)}
+                                    className="size-5 flex items-center justify-center rounded-md border border-border bg-background hover:bg-accent text-foreground transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                    aria-label="Increase quantity"
+                                    disabled={item.quantity >= availableQty}
+                                  >
+                                    <Plus size={12} />
+                                  </button>
+                                </div>
+                                <button
+                                  onClick={() => removeItem(item.id, item.type)}
+                                  className="text-red-600 hover:text-destructive transition-colors p-1"
+                                  aria-label="Remove item"
+                                >
+                                  <Trash2 size={12} />
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
                   )}

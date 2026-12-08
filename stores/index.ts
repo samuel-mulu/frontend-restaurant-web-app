@@ -11,6 +11,7 @@ import "@/stores/features/categories/categoriesApi";
 import "@/stores/features/items/itemsApi";
 import "@/stores/features/inventory/inventoryApi";
 import "@/stores/features/inventory/inventoryAssignmentsApi";
+import "@/stores/features/products/productsApi";
 import "@/stores/features/settings/settingsApi";
 
 export const store = configureStore({

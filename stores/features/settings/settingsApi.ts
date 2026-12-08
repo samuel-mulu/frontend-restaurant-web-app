@@ -18,6 +18,7 @@ export interface CashierPermissions {
   cashierCanEditMenus: boolean;
   cashierCanEditCategories: boolean;
   cashierCanEditInventory: boolean;
+  cashierCanEditProducts: boolean;
 }
 
 export interface AppSettings

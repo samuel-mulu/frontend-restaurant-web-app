@@ -1,6 +1,7 @@
 "use client";
 
 import { AddItemsToOrderModal } from "@/components/features/AddItemsToOrderModal";
+import { AddProductsToOrderDialog } from "@/components/features/AddProductsToOrderDialog";
 import { OrderDetailsModal } from "@/components/features/OrderDetailsModal";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { LoadingState } from "@/components/shared/LoadingState";
@@ -76,6 +77,7 @@ import {
   Image as ImageIcon,
   Loader2,
   Package,
+  Package2,
   Plus,
   Receipt,
   RefreshCw,
@@ -359,6 +361,12 @@ export function CashierHistory() {
   // Add items modal state
   const [addItemsOrderId, setAddItemsOrderId] = useState<string | null>(null);
   const [isAddItemsOpen, setIsAddItemsOpen] = useState(false);
+
+  // Add free products (fork, napkin…) to an existing order — any status except VOIDED
+  const [addProductsOrder, setAddProductsOrder] = useState<{
+    id: string;
+    orderNumber: string;
+  } | null>(null);
 
   // Without print checkbox state
   const [withoutPrint, setWithoutPrint] = useState(false);
@@ -1689,6 +1697,22 @@ export function CashierHistory() {
                                   <Plus className="h-4 w-4" />
                                 </Button>
                               )}
+                              {o.backendStatus !== "VOIDED" && (
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-8 text-foreground"
+                                  onClick={() =>
+                                    setAddProductsOrder({
+                                      id: o.id,
+                                      orderNumber: o.orderNumber,
+                                    })
+                                  }
+                                  title={t("products_add_to_order")}
+                                >
+                                  <Package2 className="h-4 w-4" />
+                                </Button>
+                              )}
                               {getAvailableStatuses(
                                 o.backendStatus,
                                 user?.role || "cashier",
@@ -1921,6 +1945,15 @@ export function CashierHistory() {
         onOpenChange={setIsAddItemsOpen}
         onSuccess={() => {
           refetch();
+        }}
+      />
+
+      <AddProductsToOrderDialog
+        orderId={addProductsOrder?.id ?? null}
+        orderNumber={addProductsOrder?.orderNumber}
+        open={addProductsOrder !== null}
+        onOpenChange={(open) => {
+          if (!open) setAddProductsOrder(null);
         }}
       />
 

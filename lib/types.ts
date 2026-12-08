@@ -36,15 +36,39 @@ export interface Inventory {
   updatedAt: string;
 }
 
-// Deprecated: Use Inventory instead
+/**
+ * Product = free consumable handed out with orders (fork, napkin, takeaway box…).
+ * Separate from menu items and inventory: never priced, never in order totals.
+ */
 export interface Product {
   id: string;
   name: string;
-  category: string;
-  quantity: number;
+  description?: string;
   unit: string;
-  price: number; // Legacy field - inventory doesn't have price
+  quantity: number;
+  lowStockThreshold: number;
+  isLowStock: boolean;
   updatedAt: string;
+}
+
+export type ProductMovementType = "CREATE" | "ADJUST" | "ORDER_USE" | "RETURN";
+
+export interface ProductMovement {
+  id: string;
+  productId: string;
+  productName: string;
+  unit?: string;
+  type: ProductMovementType;
+  qty: number;
+  delta: number;
+  balanceAfter: number;
+  orderId?: string;
+  orderNumber?: string;
+  waiterId?: string;
+  waiterName?: string;
+  performedByName?: string;
+  note?: string;
+  createdAt: string;
 }
 
 export interface Order {

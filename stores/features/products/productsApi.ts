@@ -12,6 +12,7 @@ interface ApiResponse<T> {
 export interface CreateProductInput {
   name: string;
   description?: string;
+  note?: string;
   unit?: string;
   quantity: number;
   lowStockThreshold?: number;
@@ -20,10 +21,12 @@ export interface CreateProductInput {
 export interface UpdateProductInput {
   name?: string;
   description?: string;
+  note?: string;
   unit?: string;
   quantity?: number;
   lowStockThreshold?: number;
-  note?: string;
+  /** Reason for a stock change (saved in the history, not on the product) */
+  adjustNote?: string;
 }
 
 export interface ProductLine {
@@ -76,6 +79,7 @@ interface RawProduct {
   id?: string;
   name: string;
   description?: string;
+  note?: string;
   unit?: string;
   quantity?: number;
   lowStockThreshold?: number;
@@ -115,6 +119,7 @@ function transformProduct(p: RawProduct): Product {
     id: idOf(p),
     name: p.name,
     description: p.description,
+    note: p.note,
     unit: p.unit || "pcs",
     quantity,
     lowStockThreshold,

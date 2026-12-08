@@ -44,6 +44,7 @@ export interface Product {
   id: string;
   name: string;
   description?: string;
+  note?: string;
   unit: string;
   quantity: number;
   lowStockThreshold: number;

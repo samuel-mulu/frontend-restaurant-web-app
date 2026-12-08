@@ -35,6 +35,7 @@ import { LoadingState } from "@/components/shared/LoadingState";
 import { useCanManageResource } from "@/hooks/useCanManageResource";
 import { useLanguage } from "@/hooks/useLanguage";
 import { formatDateLocal } from "@/lib/date-utils";
+import type { TranslationKey } from "@/lib/i18n";
 import { Product, ProductMovement, ProductMovementType } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import {
@@ -58,6 +59,9 @@ import { toast } from "sonner";
 // -------------------------------------------------------------------------
 
 const ALL = "all";
+
+const TEXTAREA_CLASS =
+  "flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:border-ring disabled:opacity-50 resize-y";
 
 type ApiError = { data?: { message?: string; error?: string }; message?: string };
 
@@ -121,6 +125,9 @@ export function ProductManagement() {
   const [editing, setEditing] = useState<Product | null>(null);
   const [returnOpen, setReturnOpen] = useState(false);
   const [returnProductId, setReturnProductId] = useState<string>("");
+  // Tapping a product opens its details / history / return
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const detailProduct = detailId ? products.find((p) => p.id === detailId) ?? null : null;
 
   const [deleteProduct] = useDeleteProductMutation();
 
@@ -232,10 +239,18 @@ export function ProductManagement() {
 
           {!isLoading && !loadError && filtered.length > 0 && (
             <>
+              <p className="text-xs text-muted-foreground">{t("products_tap_hint")}</p>
               {/* Mobile cards */}
               <div className="lg:hidden space-y-3">
                 {filtered.map((p) => (
-                  <div key={p.id} className="soft-card p-4 flex flex-col gap-2">
+                  <div
+                    key={p.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setDetailId(p.id)}
+                    onKeyDown={(e) => e.key === "Enter" && setDetailId(p.id)}
+                    className="soft-card p-4 flex flex-col gap-2 cursor-pointer hover:bg-accent/50 transition-colors"
+                  >
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <p className="font-semibold">{p.name}</p>
@@ -248,10 +263,12 @@ export function ProductManagement() {
                     <p className="text-sm">
                       {t("products_stock")}: <span className="font-semibold">{p.quantity}</span> {p.unit}
                     </p>
+                    {p.note && (
+                      <p className="text-xs text-muted-foreground line-clamp-2">📝 {p.note}</p>
+                    )}
                     <ProductActions
                       product={p}
                       canManage={canManage}
-                      onReturn={() => openReturn(p.id)}
                       onEdit={() => openEdit(p)}
                       onDelete={() => handleDelete(p)}
                     />
@@ -268,13 +285,18 @@ export function ProductManagement() {
                       <TableHead>{t("products_stock")}</TableHead>
                       <TableHead>{t("products_unit")}</TableHead>
                       <TableHead>{t("products_low_stock_threshold")}</TableHead>
+                      <TableHead>{t("products_note")}</TableHead>
                       <TableHead>{t("products_tab_stock")}</TableHead>
                       <TableHead className="text-right">&nbsp;</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {filtered.map((p) => (
-                      <TableRow key={p.id} className="hover:bg-gray-50 dark:hover:bg-slate-700">
+                      <TableRow
+                        key={p.id}
+                        onClick={() => setDetailId(p.id)}
+                        className="cursor-pointer hover:bg-gray-50 dark:hover:bg-slate-700"
+                      >
                         <TableCell className="font-medium">
                           <div>{p.name}</div>
                           {p.description && (
@@ -284,6 +306,11 @@ export function ProductManagement() {
                         <TableCell className="font-semibold">{p.quantity}</TableCell>
                         <TableCell>{p.unit}</TableCell>
                         <TableCell>{p.lowStockThreshold}</TableCell>
+                        <TableCell className="max-w-[220px]">
+                          <span className="text-sm text-muted-foreground line-clamp-2">
+                            {p.note || "-"}
+                          </span>
+                        </TableCell>
                         <TableCell>
                           <StockBadge product={p} />
                         </TableCell>
@@ -291,7 +318,6 @@ export function ProductManagement() {
                           <ProductActions
                             product={p}
                             canManage={canManage}
-                            onReturn={() => openReturn(p.id)}
                             onEdit={() => openEdit(p)}
                             onDelete={() => handleDelete(p)}
                           />
@@ -328,6 +354,19 @@ export function ProductManagement() {
         products={products}
         initialProductId={returnProductId}
       />
+
+      <ProductDetailDialog
+        product={detailProduct}
+        products={products}
+        canManage={canManage}
+        onOpenChange={(open) => {
+          if (!open) setDetailId(null);
+        }}
+        onEdit={(p) => {
+          setDetailId(null);
+          openEdit(p);
+        }}
+      />
     </div>
   );
 }
@@ -355,23 +394,23 @@ function StockBadge({ product }: { product: Product }) {
 function ProductActions({
   product,
   canManage,
-  onReturn,
   onEdit,
   onDelete,
 }: {
   product: Product;
   canManage: boolean;
-  onReturn: () => void;
   onEdit: () => void;
   onDelete: () => void;
 }) {
   const { t } = useLanguage();
+  if (!canManage) return null;
   return (
-    <div className="flex items-center justify-end gap-1">
-      <Button variant="ghost" size="sm" onClick={onReturn} title={t("products_return")}>
-        <RotateCcw className="h-4 w-4 mr-1" />
-        {t("products_return")}
-      </Button>
+    // Stop clicks (including ones inside the delete dialog portal) from opening the detail view
+    <div
+      className="flex items-center justify-end gap-1"
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
       {canManage && (
         <>
           <Button variant="ghost" size="icon" className="h-9 w-9" onClick={onEdit} title={t("products_edit")}>
@@ -409,7 +448,10 @@ type FormState = {
   quantity: string;
   lowStockThreshold: string;
   description: string;
+  /** Note saved on the product */
   note: string;
+  /** Reason for a stock change (only saved in the history) */
+  adjustNote: string;
 };
 
 const emptyForm: FormState = {
@@ -419,6 +461,7 @@ const emptyForm: FormState = {
   lowStockThreshold: "0",
   description: "",
   note: "",
+  adjustNote: "",
 };
 
 function ProductFormDialog({
@@ -450,14 +493,17 @@ function ProductFormDialog({
               quantity: String(product.quantity),
               lowStockThreshold: String(product.lowStockThreshold),
               description: product.description || "",
-              note: "",
+              note: product.note || "",
+              adjustNote: "",
             }
           : emptyForm
       );
     }
   }
 
-  const set = (field: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement>) =>
+  const set =
+    (field: keyof FormState) =>
+    (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setForm((f) => ({ ...f, [field]: e.target.value }));
 
   const quantityChanged = product && form.quantity !== String(product.quantity);
@@ -478,13 +524,19 @@ function ProductFormDialog({
       quantity,
       lowStockThreshold,
       description: form.description.trim(),
+      note: form.note.trim(),
     };
 
     try {
       if (product) {
         await updateProduct({
           id: product.id,
-          data: { ...payload, ...(quantityChanged && form.note.trim() ? { note: form.note.trim() } : {}) },
+          data: {
+            ...payload,
+            ...(quantityChanged && form.adjustNote.trim()
+              ? { adjustNote: form.adjustNote.trim() }
+              : {}),
+          },
         }).unwrap();
         toast.success(t("products_updated"));
       } else {
@@ -527,10 +579,21 @@ function ProductFormDialog({
             <Label htmlFor="product-desc">{t("products_description")}</Label>
             <Input id="product-desc" value={form.description} onChange={set("description")} />
           </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="product-note">{t("products_note_optional")}</Label>
+            <textarea
+              id="product-note"
+              value={form.note}
+              onChange={set("note")}
+              rows={3}
+              maxLength={1000}
+              className={TEXTAREA_CLASS}
+            />
+          </div>
           {quantityChanged && (
             <div className="grid gap-1.5">
-              <Label htmlFor="product-note">{t("products_adjust_note")}</Label>
-              <Input id="product-note" value={form.note} onChange={set("note")} />
+              <Label htmlFor="product-adjust-note">{t("products_adjust_note")}</Label>
+              <Input id="product-adjust-note" value={form.adjustNote} onChange={set("adjustNote")} />
             </div>
           )}
           <DialogFooter>
@@ -557,11 +620,13 @@ function ReturnProductDialog({
   onOpenChange,
   products,
   initialProductId,
+  onSuccess,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   products: Product[];
   initialProductId: string;
+  onSuccess?: () => void;
 }) {
   const { t } = useLanguage();
   const waiters = useWaiters();
@@ -598,6 +663,7 @@ function ReturnProductDialog({
       }).unwrap();
       toast.success(t("products_return_saved"));
       onOpenChange(false);
+      onSuccess?.();
     } catch (err) {
       toast.error(errorMessage(err, "Failed to record return"));
     }
@@ -647,7 +713,14 @@ function ReturnProductDialog({
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="return-note">{t("products_note_optional")}</Label>
-            <Input id="return-note" value={note} onChange={(e) => setNote(e.target.value)} />
+            <textarea
+              id="return-note"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              rows={2}
+              maxLength={500}
+              className={TEXTAREA_CLASS}
+            />
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isLoading}>
@@ -661,6 +734,243 @@ function ReturnProductDialog({
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+// -------------------------------------------------------------------------
+// Product detail: Details tab → History tab (returns by default) + Return button
+// -------------------------------------------------------------------------
+
+const HISTORY_FILTERS: Array<{ value: string; labelKey: TranslationKey }> = [
+  { value: "RETURN", labelKey: "products_tab_returns" },
+  { value: "ORDER_USE", labelKey: "products_tab_usage" },
+  { value: "CREATE,ADJUST", labelKey: "products_history_stock" },
+  { value: ALL, labelKey: "products_history_all" },
+];
+
+const MOVEMENT_LABEL: Record<ProductMovementType, TranslationKey> = {
+  CREATE: "products_type_create",
+  ADJUST: "products_type_adjust",
+  ORDER_USE: "products_type_order_use",
+  RETURN: "products_type_return",
+};
+
+function ProductDetailDialog({
+  product,
+  products,
+  canManage,
+  onOpenChange,
+  onEdit,
+}: {
+  product: Product | null;
+  products: Product[];
+  canManage: boolean;
+  onOpenChange: (open: boolean) => void;
+  onEdit: (product: Product) => void;
+}) {
+  const { t } = useLanguage();
+  const [tab, setTab] = useState("details");
+  const [returnOpen, setReturnOpen] = useState(false);
+  const [shownId, setShownId] = useState<string | null>(null);
+
+  // Start on the Details tab every time a different product is opened
+  const currentId = product?.id ?? null;
+  if (currentId !== shownId) {
+    setShownId(currentId);
+    if (currentId) setTab("details");
+  }
+
+  return (
+    <Dialog open={product !== null} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
+        {product && (
+          <>
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 flex-wrap">
+                {product.name}
+                <StockBadge product={product} />
+              </DialogTitle>
+              <DialogDescription>
+                {t("products_stock")}: <span className="font-semibold text-foreground">{product.quantity}</span>{" "}
+                {product.unit}
+              </DialogDescription>
+            </DialogHeader>
+
+            <Tabs value={tab} onValueChange={setTab}>
+              <TabsList className="grid w-full grid-cols-2">
+                <TabsTrigger value="details">{t("products_details")}</TabsTrigger>
+                <TabsTrigger value="history">{t("products_history")}</TabsTrigger>
+              </TabsList>
+
+              <TabsContent value="details" className="mt-3">
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+                  <DetailRow label={t("products_stock")} value={`${product.quantity} ${product.unit}`} />
+                  <DetailRow label={t("products_unit")} value={product.unit} />
+                  <DetailRow label={t("products_low_stock_threshold")} value={String(product.lowStockThreshold)} />
+                  <DetailRow label={t("products_last_updated")} value={product.updatedAt} />
+                  {product.description && (
+                    <DetailRow label={t("products_description")} value={product.description} wide />
+                  )}
+                  <DetailRow
+                    label={t("products_note")}
+                    value={product.note || t("products_no_note")}
+                    muted={!product.note}
+                    wide
+                  />
+                </dl>
+              </TabsContent>
+
+              <TabsContent value="history" className="mt-3">
+                {tab === "history" && <ProductHistory productId={product.id} />}
+              </TabsContent>
+            </Tabs>
+
+            <DialogFooter className="gap-2 sm:gap-2">
+              {canManage && (
+                <Button variant="outline" onClick={() => onEdit(product)}>
+                  <Edit2 className="h-4 w-4 mr-2" />
+                  {t("products_edit")}
+                </Button>
+              )}
+              <Button onClick={() => setReturnOpen(true)}>
+                <RotateCcw className="h-4 w-4 mr-2" />
+                {t("products_return")}
+              </Button>
+            </DialogFooter>
+
+            {/* Nested so it stacks above the detail dialog */}
+            <ReturnProductDialog
+              open={returnOpen}
+              onOpenChange={setReturnOpen}
+              products={products}
+              initialProductId={product.id}
+              onSuccess={() => setTab("history")}
+            />
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function DetailRow({
+  label,
+  value,
+  wide = false,
+  muted = false,
+}: {
+  label: string;
+  value: string;
+  wide?: boolean;
+  muted?: boolean;
+}) {
+  return (
+    <div className={cn(wide && "col-span-2")}>
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className={cn("whitespace-pre-wrap break-words", muted ? "text-muted-foreground italic" : "font-medium")}>
+        {value}
+      </dd>
+    </div>
+  );
+}
+
+/** All-time history of one product, filterable by type (returns first). */
+function ProductHistory({ productId }: { productId: string }) {
+  const { t } = useLanguage();
+  const [type, setType] = useState("RETURN");
+  const [page, setPage] = useState(1);
+
+  const { data, isLoading, isFetching, error, refetch } = useListProductMovementsQuery({
+    productId,
+    type: type === ALL ? undefined : type,
+    page,
+    limit: 20,
+  }) as {
+    data?: ProductMovementsResult;
+    isLoading: boolean;
+    isFetching: boolean;
+    error?: unknown;
+    refetch: () => void;
+  };
+
+  const rows: ProductMovement[] = data?.data || [];
+  const pagination = data?.pagination;
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap gap-2">
+        {HISTORY_FILTERS.map((f) => (
+          <Button
+            key={f.value}
+            size="sm"
+            variant={type === f.value ? "default" : "outline"}
+            className="rounded-full"
+            onClick={() => {
+              setType(f.value);
+              setPage(1);
+            }}
+          >
+            {t(f.labelKey)}
+          </Button>
+        ))}
+      </div>
+
+      {!!error && !isLoading && (
+        <ErrorState message={errorMessage(error, t("products_load_error"))} onRetry={refetch} />
+      )}
+      {isLoading && <LoadingState />}
+      {!isLoading && !error && rows.length === 0 && <EmptyState message={t("products_no_records")} />}
+
+      {!isLoading && !error && rows.length > 0 && (
+        <ul className={cn("divide-y rounded-md border", isFetching && "opacity-60")}>
+          {rows.map((m) => (
+            <li key={m.id} className="px-3 py-2 text-sm flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Badge variant={m.delta >= 0 ? "secondary" : "outline"}>
+                    {t(MOVEMENT_LABEL[m.type])}
+                  </Badge>
+                  {m.waiterName && <span className="font-medium">{m.waiterName}</span>}
+                  {m.orderNumber && (
+                    <span className="text-xs text-muted-foreground">{m.orderNumber}</span>
+                  )}
+                </div>
+                {m.note && <p className="text-xs text-muted-foreground mt-1 whitespace-pre-wrap">📝 {m.note}</p>}
+                <p className="text-xs text-muted-foreground mt-1">
+                  {formatDateTime(m.createdAt)}
+                  {m.performedByName ? ` · ${t("products_recorded_by")}: ${m.performedByName}` : ""}
+                </p>
+              </div>
+              <div className="text-right shrink-0">
+                <p className={cn("font-semibold", m.delta >= 0 ? "text-green-600" : "text-red-600")}>
+                  {m.delta >= 0 ? "+" : ""}
+                  {m.delta}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {t("products_stock")}: {m.balanceAfter}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {pagination && pagination.pages > 1 && (
+        <div className="flex items-center justify-end gap-2 text-sm">
+          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+            {t("products_previous")}
+          </Button>
+          <span>
+            {t("products_page")
+              .replace("{page}", String(pagination.page))
+              .replace("{pages}", String(pagination.pages))}
+          </span>
+          <Button variant="outline" size="sm" disabled={page >= pagination.pages} onClick={() => setPage((p) => p + 1)}>
+            {t("products_next")}
+          </Button>
+        </div>
+      )}
+    </div>
   );
 }
 
